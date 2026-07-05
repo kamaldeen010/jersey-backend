@@ -25,7 +25,13 @@ app.get('/api/products', async (req, res) => {
       .select('*');
 
     if (error) throw error;
-    res.json(data || []);
+
+    const mappedData = (data || []).map(item => ({
+      ...item,
+      isLongSleeve: item.isLongsleeve !== undefined ? item.isLongsleeve : item.isLongSleeve
+    }));
+
+    res.json(mappedData);
   } catch (err) {
     console.error('Fetch error:', err.message);
     res.status(500).json({ error: err.message });
