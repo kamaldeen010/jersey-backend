@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const cors = require('cors');
 require('dotenv').config();
 const { createClient } = require('@supabase/supabase-js');
@@ -17,6 +18,37 @@ const supabaseKey = process.env.SUPABASE_KEY;
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 console.log('⚡ SUPABASE CONNECTION CENTER INITIALIZED');
+
+// Only someone with the ADMIN_KEY can add or delete products.
+// Set ADMIN_KEY in your .env (local) and in the Render dashboard (live).
+const ADMIN_KEY = process.env.ADMIN_KEY;
+
+if (!ADMIN_KEY) {
+  console.warn('⚠️  ADMIN_KEY is not set. Adding/deleting products is disabled until you set it.');
+}
+
+function requireAdmin(req, res, next) {
+  if (!ADMIN_KEY) {
+    return res.status(503).json({ error: 'ADMIN_KEY is not set on the server yet.' });
+  }
+
+  const provided = Buffer.from(req.get('x-admin-key') || '');
+  const expected = Buffer.from(ADMIN_KEY);
+  const valid = provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+
+  if (!valid) {
+    return res.status(401).json({ error: 'Invalid admin key.' });
+  }
+  next();
+}
+
+app.get('/', (req, res) => {
+  res.json({ status: 'ok' });
+});
+
+app.post('/api/admin/verify', requireAdmin, (req, res) => {
+  res.json({ ok: true });
+});
 
 app.get('/api/products', async (req, res) => {
   try {
@@ -38,7 +70,7 @@ app.get('/api/products', async (req, res) => {
   }
 });
 
-app.post('/api/products', upload.single('imageFile'), async (req, res) => {
+app.post('/api/products', requireAdmin, upload.single('imageFile'), async (req, res) => {
   console.log('--- Incoming Request Body ---', req.body);
   
   try {
@@ -106,7 +138,7 @@ app.post('/api/products', upload.single('imageFile'), async (req, res) => {
   }
 });
 
-app.delete('/api/products/:id', async (req, res) => {
+app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { data, error } = await supabase
